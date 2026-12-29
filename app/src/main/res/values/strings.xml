@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Music Sky</string>
+    <string name="wallpaper_label">Music Sky Constellation</string>
+    <string name="wallpaper_desc">Drifting Spotify artist constellation with optional custom photo background</string>
+    <string name="listener_label">Music Sky Spotify Listener</string>
+    <string name="widget_label">MiniSky (Transparent)</string>
+</resources>

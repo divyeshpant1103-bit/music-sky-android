@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Connecting lines -->
+    <path
+        android:strokeColor="#969BEB"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:pathData="M34,38 L54,56 L74,40" />
+    <path
+        android:strokeColor="#1DB954"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:pathData="M54,56 L58,74" />
+    <!-- Outer green ring -->
+    <path
+        android:strokeColor="#1DB954"
+        android:strokeWidth="2"
+        android:pathData="M54,56m-11,0a11,11 0,1 1,22 0a11,11 0,1 1,-22 0" />
+    <!-- Artist stars -->
+    <path
+        android:fillColor="#1DB954"
+        android:pathData="M54,56m-6.5,0a6.5,6.5 0,1 1,13 0a6.5,6.5 0,1 1,-13 0" />
+    <path
+        android:fillColor="#8B7CF6"
+        android:pathData="M34,38m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+    <path
+        android:fillColor="#4FC3F7"
+        android:pathData="M74,40m-4.5,0a4.5,4.5 0,1 1,9 0a4.5,4.5 0,1 1,-9 0" />
+    <path
+        android:fillColor="#FFD166"
+        android:pathData="M58,74m-4,0a4,4 0,1 1,8 0a4,4 0,1 1,-8 0" />
+    <!-- Background sparkles -->
+    <path
+        android:fillColor="#E8E8FF"
+        android:pathData="M28,68m-1.5,0a1.5,1.5 0,1 1,3 0a1.5,1.5 0,1 1,-3 0" />
+    <path
+        android:fillColor="#E8E8FF"
+        android:pathData="M76,66m-1.2,0a1.2,1.2 0,1 1,2.4 0a1.2,1.2 0,1 1,-2.4 0" />
+    <path
+        android:fillColor="#E8E8FF"
+        android:pathData="M56,28m-1.3,0a1.3,1.3 0,1 1,2.6 0a1.3,1.3 0,1 1,-2.6 0" />
+</vector>
