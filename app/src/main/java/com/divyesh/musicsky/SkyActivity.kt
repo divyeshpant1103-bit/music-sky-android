@@ -34,6 +34,11 @@ class SkyActivity : Activity() {
         skyView.start()
     }
 
+    override fun onDestroy() {
+        if (isFinishing) SkyStore.goldArtists = emptySet()
+        super.onDestroy()
+    }
+
     override fun onPause() {
         skyView.stop()
         super.onPause()

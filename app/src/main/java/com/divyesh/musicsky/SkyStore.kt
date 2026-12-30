@@ -77,11 +77,18 @@ object SkyStore {
     private val downloader = Executors.newSingleThreadExecutor()
 
     private var day: DayStats? = null
+    private val history = mutableMapOf<String, MutableMap<String, Int>>() // date -> artist -> plays
+
+    // Artists to ring in gold after a taste match
+    @Volatile
+    var goldArtists: Set<String> = emptySet()
     private var current: String? = null
     private var previous: String? = null
     private var newStar: String? = null
     private var newUntilMs: Long = 0L
-    private var shotAtMs: Long = 0L
+    @Volatile
+    var shotAtMs: Long = 0L
+        private set
     private var lastTrackKey: String = ""
     private var lastSong: String = ""
     private var lastArtist: String = ""
@@ -118,6 +125,9 @@ object SkyStore {
         val appCtx = context.applicationContext
         val text = appCtx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
             ?: error("Could not read file")
+        // Check the file before touching the current sky
+        val check = JSONObject(text).getJSONArray("stars")
+        for (i in 0 until check.length()) check.getJSONObject(i)
         load(appCtx)
         // Backup existing history before replacing
         val existing = skyFile(appCtx)
@@ -128,6 +138,7 @@ object SkyStore {
         links.clear()
         covers.clear()
         day = null
+        history.clear()
         current = null
         previous = null
         newStar = null
@@ -163,6 +174,15 @@ object SkyStore {
                 songs = d.optInt("songs", 0),
                 plays = plays
             )
+        }
+
+        root.optJSONObject("history")?.let { h ->
+            h.keys().forEach { date ->
+                val o = h.optJSONObject(date) ?: return@forEach
+                val plays = mutableMapOf<String, Int>()
+                o.keys().forEach { plays[it] = o.optInt(it, 0) }
+                history[date] = plays
+            }
         }
 
         val sArr = root.optJSONArray("stars") ?: JSONArray()
@@ -271,6 +291,13 @@ object SkyStore {
                     .put("plays", pObj)
             )
         }
+        val hObj = JSONObject()
+        history.forEach { (date, plays) ->
+            val o = JSONObject()
+            plays.forEach { (artist, n) -> o.put(artist, n) }
+            hObj.put(date, o)
+        }
+        root.put("history", hObj)
         val sArr = JSONArray()
         stars.forEach { s ->
             val albumsObj = JSONObject()
@@ -369,6 +396,9 @@ object SkyStore {
         todayStats.songs += 1
         todayStats.plays[cleanArtist] = (todayStats.plays[cleanArtist] ?: 0) + 1
         day = todayStats
+        val dayPlays = history.getOrPut(dateKey(0)) { mutableMapOf() }
+        dayPlays[cleanArtist] = (dayPlays[cleanArtist] ?: 0) + 1
+        history.keys.retainAll((0..34).map { dateKey(it) }.toSet())
 
         val old = current
         if (old != null && old != cleanArtist) {
@@ -560,6 +590,23 @@ object SkyStore {
         return "${today.songs} songs, $fresh new artists · Top: ${top.key}"
     }
 
+    private fun dateKey(daysAgo: Int): String {
+        val c = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -daysAgo) }
+        return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(c.time)
+    }
+
+    // The last 7 days, including today
+    @Synchronized
+    fun weeklyRecap(context: Context): String {
+        load(context)
+        val total = mutableMapOf<String, Int>()
+        for (ago in 0..6) history[dateKey(ago)]?.forEach { (a, n) -> total[a] = (total[a] ?: 0) + n }
+        val top = total.maxByOrNull { it.value } ?: return "No songs in the last 7 days."
+        val since = System.currentTimeMillis() - 7L * 86400_000L
+        val fresh = stars.count { it.firstSeenMs >= since }
+        return "${total.values.sum()} songs · $fresh new stars · Top: ${top.key}"
+    }
+
     @Synchronized
     fun newArtistsToday(context: Context): Int {
         load(context)
@@ -585,6 +632,7 @@ object SkyStore {
         covers.clear()
         coversDir(appCtx).listFiles()?.forEach { it.delete() }
         day = null
+        history.clear()
         current = null
         previous = null
         newStar = null

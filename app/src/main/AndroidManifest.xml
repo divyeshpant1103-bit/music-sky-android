@@ -25,6 +25,13 @@
             android:name=".SkyActivity"
             android:exported="false" />
 
+        <!-- Hands the shared sky picture to the app you pick -->
+        <provider
+            android:name=".ShareProvider"
+            android:authorities="${applicationId}.share"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
         <!-- Live wallpaper service (Home and/or Lock screen) -->
         <service
             android:name=".ConstellationWallpaperService"

@@ -12,6 +12,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -31,6 +32,7 @@ class MainActivity : Activity() {
         private const val REQ_PICK_PHOTO = 101
         private const val REQ_IMPORT_JSON = 102
         private const val REQ_EXPORT_JSON = 103
+        private const val REQ_FRIEND_JSON = 104
     }
 
     private lateinit var accessStatusText: TextView
@@ -38,11 +40,15 @@ class MainActivity : Activity() {
     private lateinit var bgModeText: TextView
     private lateinit var tintLabel: TextView
     private lateinit var tintBar: SeekBar
+    private lateinit var updateText: TextView
+    private lateinit var updateButton: Button
+    private var updatePage: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         SkyStore.load(this)
         setContentView(buildUi())
+        checkForUpdate()
     }
 
     override fun onResume() {
@@ -232,6 +238,40 @@ class MainActivity : Activity() {
                 .show()
         })
         root.addView(dataCard)
+        root.addView(spacer(14))
+
+        // Friends
+        val friendCard = card()
+        friendCard.addView(sectionTitle("Friends"))
+        friendCard.addView(primaryButton("Share My Sky", 0xFFF48FB1.toInt(), 0xFF0A0B1E.toInt()) {
+            runCatching { ShareSky.share(this) }.onFailure { toast("Couldn't share: ${it.message}") }
+        })
+        friendCard.addView(spacer(8))
+        friendCard.addView(secondaryButton("Taste Match (open a friend's sky.json)") {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+            }
+            startActivityForResult(intent, REQ_FRIEND_JSON)
+        })
+        root.addView(friendCard)
+        root.addView(spacer(14))
+
+        // Updates
+        val updateCard = card()
+        updateText = TextView(this).apply {
+            textSize = 13f
+            setTextColor(0xFFA5A8D6.toInt())
+            setPadding(0, 0, 0, dp(8))
+        }
+        updateCard.addView(updateText)
+        updateButton = secondaryButton("Check for Updates") {
+            val page = updatePage
+            if (page == null) checkForUpdate()
+            else runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(page))) }
+        }
+        updateCard.addView(updateButton)
+        root.addView(updateCard)
 
         return scroll
     }
@@ -287,6 +327,27 @@ class MainActivity : Activity() {
             setOnClickListener { onClick() }
         }
 
+    private fun checkForUpdate() {
+        updateText.text = "Checking for updates…"
+        Updater.check(this) { message, page ->
+            updatePage = page
+            updateText.text = message
+            updateButton.text = if (page == null) "Check for Updates" else "Download Update"
+        }
+    }
+
+    private fun showMatch(match: Match) {
+        SkyStore.goldArtists = match.shared.take(8).toSet()
+        val names = if (match.shared.isEmpty()) "No artists in common yet."
+            else "You both play: " + match.shared.take(8).joinToString(", ")
+        AlertDialog.Builder(this)
+            .setTitle("You two match ${match.percent}%")
+            .setMessage(names)
+            .setNegativeButton("Close") { _, _ -> SkyStore.goldArtists = emptySet() }
+            .setPositiveButton("Show in gold") { _, _ -> startActivity(Intent(this, SkyActivity::class.java)) }
+            .show()
+    }
+
     private fun prefs() = getSharedPreferences(SkyStore.PREFS_NAME, Context.MODE_PRIVATE)
 
     private fun refreshStatus() {
@@ -296,7 +357,7 @@ class MainActivity : Activity() {
 
         val (starCount, linkCount) = SkyStore.counts(this)
         val recap = SkyStore.recap(this)
-        statsText.text = "$starCount stars · $linkCount links\n$recap"
+        statsText.text = "$starCount stars · $linkCount links\nToday: $recap\nThis week: ${SkyStore.weeklyRecap(this)}"
 
         val usePhoto = prefs().getString(SkyStore.KEY_BG_MODE, "sky") == "photo" &&
             SkyStore.customBgFile(this).exists()
@@ -375,6 +436,10 @@ class MainActivity : Activity() {
                 }.onFailure {
                     toast("Import failed: ${it.message}")
                 }
+            }
+            REQ_FRIEND_JSON -> {
+                TasteMatch.compare(this, uri).onSuccess { showMatch(it) }
+                    .onFailure { toast("Couldn't compare: ${it.message}") }
             }
             REQ_EXPORT_JSON -> {
                 SkyStore.exportToUri(this, uri).onSuccess {

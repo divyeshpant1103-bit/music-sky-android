@@ -76,6 +76,7 @@ class SkyCanvasView(context: Context) : View(context) {
             selected?.let { add(it) }
             target?.let { add(it) }
             addAll(route)
+            addAll(SkyStore.goldArtists)
         }
     }
 
@@ -188,6 +189,12 @@ class SkyCanvasView(context: Context) : View(context) {
                 if (fresh) 0xFF1DB954.toInt() else (snap.colors[s.name] ?: 0xFF9A9DC0.toInt()),
                 1f, 1f
             )
+            if (s.name in SkyStore.goldArtists) {
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 4f
+                paint.color = 0xFFFFD700.toInt()
+                canvas.drawCircle(c.x, c.y, r + 6f, paint)
+            }
             canvas.drawText(s.name, c.x, c.y + r + 15f, textPaint)
         }
 

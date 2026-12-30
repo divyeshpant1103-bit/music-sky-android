@@ -17,7 +17,10 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.service.wallpaper.WallpaperService
+import android.view.MotionEvent
 import android.view.SurfaceHolder
+import java.util.Calendar
+import kotlin.math.hypot
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -45,6 +48,36 @@ class ConstellationWallpaperService : WallpaperService() {
         private var cachedPhotoMtime = -1L
         private var cachedPhotoSize = Pair(0, 0)
 
+        // Tap a cover to pop it
+        private val hitRadius = HashMap<String, Float>()
+        private var popped: String? = null
+        private var poppedAt = 0L
+        private var downX = 0f
+        private var downY = 0f
+
+        override fun onCreate(surfaceHolder: SurfaceHolder) {
+            super.onCreate(surfaceHolder)
+            setTouchEventsEnabled(true)
+        }
+
+        override fun onTouchEvent(event: MotionEvent) {
+            if (event.action == MotionEvent.ACTION_DOWN) {
+                downX = event.x
+                downY = event.y
+            }
+            if (event.action != MotionEvent.ACTION_UP) return
+            val dp = resources.displayMetrics.density
+            // Ignore swipes between home screens and long presses
+            if (hypot(event.x - downX, event.y - downY) > 12f * dp) return
+            if (event.eventTime - event.downTime > 350L) return
+            val hit = spots.entries.firstOrNull { (name, c) ->
+                hypot(event.x - c.x, event.y - c.y) <= (hitRadius[name] ?: 0f) + 10f * dp
+            }?.key
+            popped = if (hit == popped) null else hit
+            poppedAt = System.currentTimeMillis()
+            drawFrame(SkyStore.snapshot(applicationContext), poppedAt)
+        }
+
         private val powerManager by lazy {
             getSystemService(Context.POWER_SERVICE) as PowerManager
         }
@@ -53,15 +86,13 @@ class ConstellationWallpaperService : WallpaperService() {
             override fun run() {
                 if (!visible) return
                 frame++
-                val snap = SkyStore.snapshot(applicationContext)
                 val nowMs = System.currentTimeMillis()
-                val shooting = (nowMs - snap.shotAtMs) < 1300L
+                val shooting = (nowMs - SkyStore.shotAtMs) < 1300L
                 val powerSave = powerManager.isPowerSaveMode
+                if (popped != null && nowMs - poppedAt > 4000L) popped = null
                 // 10 FPS idle drift, 30 FPS during shooting star; pause motion in Power Saver
-                if (!powerSave && (frame % 3 == 0 || shooting)) {
-                    drawFrame(snap, nowMs)
-                } else if (powerSave && frame == 1) {
-                    drawFrame(snap, nowMs)
+                if ((!powerSave && (frame % 3 == 0 || shooting)) || (powerSave && frame == 1)) {
+                    drawFrame(SkyStore.snapshot(applicationContext), nowMs)
                 }
                 handler.postDelayed(this, if (powerSave) 2000L else 33L)
             }
@@ -255,7 +286,9 @@ class ConstellationWallpaperService : WallpaperService() {
                 for (s in recent) {
                     val c = spots[s.name] ?: continue
                     val playing = s.name == snap.current
-                    val r = (if (playing) 34f else SkyStore.starRadius(s.plays, 11f, 3f, 24f)) * dp
+                    val base = (if (playing) 34f else SkyStore.starRadius(s.plays, 11f, 3f, 24f)) * dp
+                    hitRadius[s.name] = base
+                    val r = if (s.name == popped) base * 1.6f else base
                     val old = (nowMs - s.lastSeenMs) > fourteenDaysMs
                     val alpha01 = if (old && !playing) 0.45f else 1f
                     val col = if (playing) 0xFF1DB954.toInt() else (snap.colors[s.name] ?: 0xFF9A9DC0.toInt())
@@ -301,6 +334,13 @@ class ConstellationWallpaperService : WallpaperService() {
                     DrawHelpers.drawShootingStar(canvas, paint, from, to, progress, dp * 0.8f)
                 }
 
+                // Sunday: the week in one line
+                if (Calendar.getInstance().get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY) {
+                    textPaint.alpha = 220
+                    canvas.drawText(SkyStore.weeklyRecap(applicationContext), w / 2f, h * 0.17f, textPaint)
+                }
+                recent.find { it.name == popped }?.let { drawCard(canvas, w, h, dp, it) }
+
                 // 8. Floating now-playing pill
                 if (showPill && snap.lastSong.isNotBlank() && snap.lastArtist.isNotBlank()) {
                     val label = "♪  ${snap.lastSong} — ${snap.lastArtist}"
@@ -311,6 +351,24 @@ class ConstellationWallpaperService : WallpaperService() {
                 if (canvas != null) {
                     runCatching { holder.unlockCanvasAndPost(canvas) }
                 }
+            }
+        }
+
+        // The popped artist's most played songs
+        private fun drawCard(canvas: Canvas, w: Float, h: Float, dp: Float, star: Star) {
+            val songs = star.albums.values.flatMap { it.entries }.sortedByDescending { it.value }.take(4)
+            val lines = listOf("${star.name} · ${star.plays} plays") + songs.map { "♪ ${it.key} ×${it.value}" }
+            val lineH = 22f * dp
+            val top = h * 0.77f - lines.size * lineH
+            paint.shader = null
+            paint.style = Paint.Style.FILL
+            paint.color = DrawHelpers.withAlpha(0xFF1E2042.toInt(), 0.95f)
+            pillRect.set(24f * dp, top, w - 24f * dp, top + lines.size * lineH + 16f * dp)
+            canvas.drawRoundRect(pillRect, 16f * dp, 16f * dp, paint)
+            textPaint.alpha = 255
+            lines.forEachIndexed { i, line ->
+                val short = if (line.length > 36) line.take(35) + "…" else line
+                canvas.drawText(short, w / 2f, top + 24f * dp + i * lineH, textPaint)
             }
         }
 
