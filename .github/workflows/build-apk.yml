@@ -38,7 +38,14 @@ jobs:
             echo "Add the KEYSTORE_BASE64 and KEYSTORE_PASSWORD secrets first"
             exit 1
           fi
-          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/key.jks"
+          if ! printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$RUNNER_TEMP/key.jks"; then
+            echo "::error::KEYSTORE_BASE64 must contain a valid base64-encoded keystore"
+            exit 1
+          fi
+          if [ ! -s "$RUNNER_TEMP/key.jks" ] || ! keytool -list -keystore "$RUNNER_TEMP/key.jks" -storepass "$KEYSTORE_PASSWORD" -alias musicsky >/dev/null 2>&1; then
+            echo "::error::The decoded keystore is empty, invalid, or does not contain the musicsky alias"
+            exit 1
+          fi
           {
             echo "storeFile=$RUNNER_TEMP/key.jks"
             echo "storePassword=$KEYSTORE_PASSWORD"
